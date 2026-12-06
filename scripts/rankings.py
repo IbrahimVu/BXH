@@ -1,6 +1,7 @@
 """Normalize amounts and rank companies using the reviewed Hanoi report layouts."""
 
 import re
+from hashlib import sha256
 import unicodedata
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
@@ -254,19 +255,19 @@ def site_rankings(config, tables, checked_at, blocked=(), new_sources=(), direct
     rankings = {}
     for occasion in OCCASIONS:
         ranked = []
-        for observations in grouped.values():
+        for identity, observations in grouped.items():
             first = observations[0]
             values, eligible = first["amounts"][occasion]
             if not eligible or first["generic"]:
                 continue
             if any(record["amounts"][occasion][0] != values for record in observations[1:]):
                 continue
-            ranked.append((values[1], normalized(first["name"]), first, values))
+            ranked.append((values[1], normalized(first["name"]), identity, first, values))
         ranked.sort(key=lambda record: (-record[0], record[1]))
         ranked_rows = []
         previous = None
         rank = 0
-        for position, (highest, _, record, values) in enumerate(ranked, 1):
+        for position, (highest, _, identity, record, values) in enumerate(ranked, 1):
             if highest != previous:
                 rank = position
             mean, high, low = (float(amount / 1_000_000) if amount is not None else None for amount in values)
@@ -275,6 +276,7 @@ def site_rankings(config, tables, checked_at, blocked=(), new_sources=(), direct
                 source=source_urls[record["source"]], source_label=f'{record["tab"]}, dòng {record["row"]}',
                 industry=record.get("industry"),
                 industry_reference=record.get("industry_reference"),
+                history_key=sha256(identity.encode("utf-8")).hexdigest(),
             ))
             previous = highest
         rankings[occasion] = {"total": len(ranked_rows), "rows": ranked_rows}

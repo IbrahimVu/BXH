@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import re
 import shutil
 from datetime import datetime
@@ -10,6 +11,8 @@ from html import escape
 from pathlib import Path
 from string import Template
 from unicodedata import normalize
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 from crawl import crawl
@@ -24,6 +27,8 @@ SNAPSHOT = ROOT / "data" / "snapshot.json"
 ARCHIVE = ROOT / "data" / "archive.json"
 CURRENT_YEAR = "2027"
 PAGE_SIZE = 30
+LOCAL_TIME = ZoneInfo("Asia/Ho_Chi_Minh")
+PUBLISHED_STATE = "ranking-state.json"
 
 OCCASION_LABELS = {
     "lunar": ("nguyen-dan", "Tết Nguyên đán"),
@@ -36,6 +41,54 @@ def format_number(amount):
         return "—"
     text = f"{amount:,.6f}".rstrip("0").rstrip(".")
     return text.translate(str.maketrans(",.", ".,"))
+
+
+def last_update_cell(value):
+    if not value:
+        return '<td class="last-update">Chưa rõ</td>'
+    updated_at = datetime.fromisoformat(value).astimezone(LOCAL_TIME)
+    return (
+        f'<td class="last-update"><time datetime="{updated_at.isoformat()}">'
+        f'{updated_at:%d/%m/%Y %H:%M:%S}</time></td>'
+    )
+
+
+def read_published_state(url):
+    if not url:
+        return None
+    url = f"{url}?v={datetime.now(LOCAL_TIME).timestamp()}"
+    try:
+        with urlopen(Request(url, headers={"Cache-Control": "no-cache"}), timeout=25) as response:
+            state = json.load(response)
+    except HTTPError as exc:
+        if exc.code == 404:
+            return None
+        raise
+    if state.get("version") != 1:
+        raise ValueError("Unsupported published ranking history")
+    return state
+
+
+def apply_update_history(report, history, live):
+    # Keep the most recent observed values even when a row temporarily disappears.
+    has_baseline = bool(history)
+    for occasion, ranking in report["rankings"].items():
+        tracked = history.setdefault(occasion, {}) if live else history.get(occasion, {})
+        for row in ranking["rows"]:
+            row["name"] = public_company_name(row["name"])
+            identity = row.get("history_key")
+            if not identity:
+                continue
+            values = [row[field] for field in ("high", "mean", "low")]
+            previous = tracked.get(identity)
+            if previous and previous["values"] == values:
+                row["last_updated_at"] = previous["updated_at"]
+            elif live:
+                row["last_updated_at"] = report["checked_at"] if has_baseline else None
+            else:
+                row["last_updated_at"] = None
+            if live:
+                tracked[identity] = {"values": values, "updated_at": row["last_updated_at"]}
 
 
 def public_company_name(name):
@@ -119,7 +172,8 @@ def render_table(ranking, anchor, title, year, summary):
             f'<td class="company-industry"{industry_title}>{industry_text}</td>'
             f'<td class="amount">{format_number(row["mean"])}</td>'
             f'<td class="amount">{format_number(row["low"])}</td>'
-            f'<td>{source}</td><td>{published}</td>{detail_cell(name)}</tr>'
+            f'<td>{source}</td><td>{published}</td>{last_update_cell(row.get("last_updated_at"))}'
+            f'{detail_cell(name)}</tr>'
         )
     first_page = "\n".join(table_rows[:PAGE_SIZE])
     remaining_rows = "\n".join(table_rows[PAGE_SIZE:])
@@ -146,6 +200,7 @@ def render_table(ranking, anchor, title, year, summary):
         <th scope="col">{place_label}</th><th scope="col">Ngành/lĩnh vực</th>
         <th scope="col">Bình quân</th><th scope="col">Thấp nhất</th>
         <th scope="col">Nguồn</th><th scope="col">{date_label}</th>
+        <th scope="col" class="last-update">Cập nhật gần nhất</th>
         <th scope="col" class="row-actions" aria-label="Chi tiết"></th>
       </tr></thead>
       <tbody>{first_page}</tbody>
@@ -166,7 +221,7 @@ def render_site(report, output):
     if any(not ranking["rows"] or ranking["total"] != len(ranking["rows"]) for ranking in report["rankings"].values()):
         raise RuntimeError("Missing ranking rows, publication stopped")
     timestamp = datetime.fromisoformat(report["checked_at"])
-    checked_at = timestamp.astimezone(ZoneInfo("Asia/Ho_Chi_Minh"))
+    checked_at = timestamp.astimezone(LOCAL_TIME)
     scope = []
     if report.get("coverage_note"):
         scope.append(report["coverage_note"])
@@ -222,16 +277,24 @@ def render_site(report, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot", action="store_true", help="Render the bundled public snapshot")
+    parser.add_argument("--prefer-published", action="store_true", help="Reuse the currently published data when rebuilding the site")
     parser.add_argument("--output", type=Path, default=ROOT / "_site")
     args = parser.parse_args()
-    if args.snapshot:
+    published = read_published_state(os.environ.get("BXH_PREVIOUS_URL"))
+    history = published["history"] if published else {}
+    if args.prefer_published and published:
+        report = published["report"]
+    elif args.snapshot or args.prefer_published:
         report = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     else:
         config = json.loads(CONFIG.read_text(encoding="utf-8"))
         tables, blocked, new_sources, directories_checked = crawl(config)
-        checked_at = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).isoformat(timespec="seconds")
+        checked_at = datetime.now(LOCAL_TIME).isoformat(timespec="seconds")
         report = site_rankings(config, tables, checked_at, blocked, new_sources, directories_checked)
+    apply_update_history(report, history, live=not (args.snapshot or args.prefer_published))
     render_site(report, args.output)
+    state = {"version": 1, "report": report, "history": history}
+    (args.output / PUBLISHED_STATE).write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
 
 
 if __name__ == "__main__":

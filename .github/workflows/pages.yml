@@ -27,6 +27,8 @@ jobs:
     if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      BXH_PREVIOUS_URL: https://ibrahimvu.github.io/BXH/ranking-state.json
     steps:
       - uses: actions/checkout@v6
         with:
@@ -38,8 +40,11 @@ jobs:
       - name: Crawl và dựng website
         if: github.event_name != 'push' && inputs.use_snapshot != true
         run: python scripts/build.py
+      - name: Dựng lại giao diện với dữ liệu đang công bố
+        if: github.event_name == 'push'
+        run: python scripts/build.py --prefer-published
       - name: Dựng website từ bản dữ liệu đi kèm
-        if: github.event_name == 'push' || inputs.use_snapshot == true
+        if: github.event_name != 'push' && inputs.use_snapshot == true
         run: python scripts/build.py --snapshot
       - uses: actions/upload-pages-artifact@v4
         with:

@@ -4,10 +4,12 @@ Website hiển thị dữ liệu Tết Nguyên đán và Tết Dương lịch c�
 
 Chọn năm và tab theo dịp Tết. Bộ lọc dùng chung cho tên doanh nghiệp, địa bàn, ngành/lĩnh vực và mức thưởng tối thiểu. Tìm kiếm tên hỗ trợ cả chữ có dấu và không dấu. Kết quả giữ thứ hạng trong năm và dịp đã chọn, mỗi trang 30 doanh nghiệp. Đường dẫn chia sẻ lưu năm và dịp, ví dụ [Tết Dương lịch 2026](https://ibrahimvu.github.io/BXH/?year=2026#duong-lich).
 
+Cột **Cập nhật gần nhất** ghi thời điểm crawler ghi nhận thay đổi mức thưởng cao nhất, bình quân hoặc thấp nhất theo giờ Việt Nam. Dữ liệu chưa có mốc xác định hiển thị **Chưa rõ**.
+
 ## Xuất bản
 
 1. Trong repo `IbrahimVu/BXH`, mở **Settings → Pages → Build and deployment** và chọn **GitHub Actions**.
-2. Vào **Actions → Cập nhật bảng thưởng Tết Hà Nội → Run workflow** để chạy thử. Khi mã website hoặc cấu hình thay đổi trên nhánh `master`, workflow xuất bản bản dữ liệu đã đối chiếu đi kèm. Lịch Supabase chạy crawler trước khi xuất bản.
+2. Vào **Actions → Cập nhật bảng thưởng Tết Hà Nội → Run workflow** để chạy thử. Khi mã website hoặc cấu hình thay đổi trên nhánh `master`, workflow ưu tiên dùng dữ liệu đang công bố. Lịch Supabase chạy crawler và đối chiếu với lần xuất bản trước để lưu mốc thay đổi theo từng bản ghi.
 3. Mở URL trong job **deploy** để kiểm tra cả hai bảng và mốc dữ liệu.
 
 ## Lịch crawl trên Supabase
