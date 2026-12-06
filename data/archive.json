@@ -34,7 +34,8 @@
             "status": "Mức chi được cơ quan quản lý đưa tin",
             "source": "https://hhtip.hanoi.gov.vn/vi/tin-tuc/giu-nhip-san-xuat-dau-xuan-bao-dam-viec-lam-va-tang-truong-2697.html",
             "source_label": "Ban Quản lý các Khu công nghệ cao và khu công nghiệp Hà Nội",
-            "published_on": "20/02/2026"
+            "published_on": "20/02/2026",
+            "first_verified_at": "2026-12-06T15:55:14+07:00"
           }
         ],
         "references": [
@@ -48,7 +49,8 @@
             "mean": 15.8,
             "source": "https://laodongthudo.vn/lanh-dao-lien-doan-lao-dong-thanh-pho-ha-noi-tham-dong-vien-cong-nhan-lao-dong-205618.html",
             "source_label": "Lao động Thủ đô · Chuyến thăm của Liên đoàn Lao động Hà Nội",
-            "published_on": "23/02/2026"
+            "published_on": "23/02/2026",
+            "first_verified_at": "2026-12-06T15:55:14+07:00"
           }
         ]
       },
@@ -167,7 +169,8 @@
             "industry": "Sản xuất cao su",
             "mean": 24,
             "source": "https://laodongthudo.vn/hieu-qua-tu-viec-trien-khai-cac-phong-trao-thi-dua-tai-doanh-nghiep-184560.html",
-            "source_label": "Lao động Thủ đô · Thông tin từ Công đoàn công ty"
+            "source_label": "Lao động Thủ đô · Thông tin từ Công đoàn công ty",
+            "first_verified_at": "2026-12-06T15:55:14+07:00"
           }
         ]
       },

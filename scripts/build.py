@@ -43,12 +43,15 @@ def format_number(amount):
     return text.translate(str.maketrans(",.", ".,"))
 
 
-def last_update_cell(value):
+def last_update_cell(row):
+    changed_at = row.get("last_updated_at")
+    value = changed_at or row.get("first_verified_at")
     if not value:
         return '<td class="last-update">Chưa rõ</td>'
     updated_at = datetime.fromisoformat(value).astimezone(LOCAL_TIME)
+    label = "Lần gần nhất ghi nhận thay đổi mức thưởng" if changed_at else "Mốc xác minh ban đầu"
     return (
-        f'<td class="last-update"><time datetime="{updated_at.isoformat()}">'
+        f'<td class="last-update"><time datetime="{updated_at.isoformat()}" title="{label}">'
         f'{updated_at:%d/%m/%Y %H:%M:%S}</time></td>'
     )
 
@@ -71,7 +74,6 @@ def read_published_state(url):
 
 def apply_update_history(report, history, live):
     # Keep the most recent observed values even when a row temporarily disappears.
-    has_baseline = bool(history)
     for occasion, ranking in report["rankings"].items():
         tracked = history.setdefault(occasion, {}) if live else history.get(occasion, {})
         for row in ranking["rows"]:
@@ -81,14 +83,19 @@ def apply_update_history(report, history, live):
                 continue
             values = [row[field] for field in ("high", "mean", "low")]
             previous = tracked.get(identity)
-            if previous and previous["values"] == values:
-                row["last_updated_at"] = previous["updated_at"]
-            elif live:
-                row["last_updated_at"] = report["checked_at"] if has_baseline else None
-            else:
-                row["last_updated_at"] = None
+            same_values = previous is not None and previous["values"] == values
+            changed_at = previous["updated_at"] if same_values else None
+            first_verified_at = previous.get("first_verified_at") if same_values else None
             if live:
-                tracked[identity] = {"values": values, "updated_at": row["last_updated_at"]}
+                if previous is not None and not same_values:
+                    changed_at = report["checked_at"]
+                elif not changed_at and not first_verified_at:
+                    first_verified_at = report["checked_at"]
+                tracked[identity] = {
+                    "values": values, "updated_at": changed_at, "first_verified_at": first_verified_at,
+                }
+            row["last_updated_at"] = changed_at
+            row["first_verified_at"] = first_verified_at
 
 
 def public_company_name(name):
@@ -172,7 +179,7 @@ def render_table(ranking, anchor, title, year, summary):
             f'<td class="company-industry"{industry_title}>{industry_text}</td>'
             f'<td class="amount">{format_number(row["mean"])}</td>'
             f'<td class="amount">{format_number(row["low"])}</td>'
-            f'<td>{source}</td><td>{published}</td>{last_update_cell(row.get("last_updated_at"))}'
+            f'<td>{source}</td><td>{published}</td>{last_update_cell(row)}'
             f'{detail_cell(name)}</tr>'
         )
     first_page = "\n".join(table_rows[:PAGE_SIZE])
@@ -244,6 +251,8 @@ def render_site(report, output):
     sources = [
         f'<div data-summary-year="{CURRENT_YEAR}">'
         f'<p class="scope">{escape(" ".join(scope))}</p>'
+        '<p>Cột Cập nhật gần nhất dùng giờ Việt Nam. Khi chưa có lịch sử thay đổi, '
+        'cột hiển thị mốc xác minh ban đầu của mức thưởng.</p>'
         f'<p>{source_link(report["directory"], "Danh mục báo cáo của các phường, xã")} · '
         f'{source_link(report.get("directory_hub") or report["directory"], "Danh mục báo cáo theo tỉnh, thành")}</p></div>'
     ]

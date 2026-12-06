@@ -168,8 +168,14 @@ def build_archive(reviewed):
             sources.append(SONG_NHUE)
         rankings = {}
         for occasion in OCCASIONS:
+            old_ranking = reviewed.get(year, {}).get("rankings", {}).get(occasion, {})
             rows = [song_nhue()] if (year, occasion) == ("2026", "lunar") else []
-            references = reviewed.get(year, {}).get("rankings", {}).get(occasion, {}).get("references", [])
+            old_rows = {row["source"]: row for row in old_ranking.get("rows", [])}
+            for row in rows:
+                old = old_rows.get(row["source"], {})
+                if old.get("first_verified_at") and all(row[field] == old.get(field) for field in ("high", "mean", "low")):
+                    row["first_verified_at"] = old["first_verified_at"]
+            references = old_ranking.get("references", [])
             rankings[occasion] = {"total": len(rows), "rows": rows, "references": references}
             sources.extend({"url": row["source"], "label": row["source_label"]} for row in references)
         archive[year] = {

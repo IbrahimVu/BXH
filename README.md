@@ -4,7 +4,7 @@ Website hiển thị dữ liệu Tết Nguyên đán và Tết Dương lịch c�
 
 Chọn năm và tab theo dịp Tết. Bộ lọc dùng chung cho tên doanh nghiệp, địa bàn, ngành/lĩnh vực và mức thưởng tối thiểu. Tìm kiếm tên hỗ trợ cả chữ có dấu và không dấu. Kết quả giữ thứ hạng trong năm và dịp đã chọn, mỗi trang 30 doanh nghiệp. Đường dẫn chia sẻ lưu năm và dịp, ví dụ [Tết Dương lịch 2026](https://ibrahimvu.github.io/BXH/?year=2026#duong-lich).
 
-Cột **Cập nhật gần nhất** ghi thời điểm crawler ghi nhận thay đổi mức thưởng cao nhất, bình quân hoặc thấp nhất theo giờ Việt Nam. Dữ liệu chưa có mốc xác định hiển thị **Chưa rõ**.
+Cột **Cập nhật gần nhất** dùng giờ Việt Nam. Mốc xác minh ban đầu được giữ đến khi crawler ghi nhận thay đổi mức thưởng cao nhất, bình quân hoặc thấp nhất. Dữ liệu chưa có mốc xác định hiển thị **Chưa rõ**.
 
 ## Xuất bản
 

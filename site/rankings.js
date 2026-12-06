@@ -39,8 +39,11 @@ document.querySelector(".results-layout").addEventListener("click", (event) => {
     const term = document.createElement("dt");
     const value = document.createElement("dd");
     term.textContent = columns[index].textContent;
-    const link = cell.querySelector("a");
-    if (link) value.append(link.cloneNode(true));
+    const element = cell.querySelector("a, time");
+    if (element) {
+      value.append(element.cloneNode(true));
+      if (element.matches("time") && element.title) value.append(` (${element.title})`);
+    }
     else value.textContent = cell.textContent.trim();
     fields.append(term, value);
   });
