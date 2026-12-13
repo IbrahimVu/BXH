@@ -33,9 +33,12 @@ Supabase Cron là nơi duy nhất đặt lịch crawl. Hai job Supabase gọi wo
 ## Chạy cục bộ
 
 ```sh
-python -m pip install -r requirements.txt
+python -m pip install --require-hashes -r requirements.txt
+python -m unittest discover -s tests
 python scripts/build.py --snapshot
 python -m http.server 8000 --directory _site
 ```
 
 Mở [localhost:8000](http://localhost:8000) để xem dữ liệu. Chạy `python scripts/build.py` để tải lại nguồn 2027. Chạy `python scripts/crawl_archive.py` để đọc lại các bài tổng hợp đã đối chiếu và cập nhật số liệu lịch sử. Script giữ các số liệu tham khảo đã được đối chiếu thủ công trong bản lưu trữ và dừng nếu cấu trúc báo cáo thay đổi.
+
+Kết quả rà soát, biện pháp bảo vệ và các quyền quản trị còn cần xác minh được ghi trong [SECURITY_REVIEW.md](SECURITY_REVIEW.md). Truy vấn Supabase chỉ đọc nằm ở [supabase/security-audit.sql](supabase/security-audit.sql); không xuất token hoặc nội dung Vault.

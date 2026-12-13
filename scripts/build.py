@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -12,11 +13,11 @@ from pathlib import Path
 from string import Template
 from unicodedata import normalize
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 from crawl import crawl
 from rankings import site_rankings
+from security import download_bytes, validate_https_url
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "site" / "index.html"
@@ -29,6 +30,20 @@ CURRENT_YEAR = "2027"
 PAGE_SIZE = 30
 LOCAL_TIME = ZoneInfo("Asia/Ho_Chi_Minh")
 PUBLISHED_STATE = "ranking-state.json"
+PUBLISHED_URL = "https://ibrahimvu.github.io/BXH/ranking-state.json"
+SOURCE_HOSTS = {
+    "docs.google.com", "thuvienphapluat.vn", "luatvietnam.vn", "baochinhphu.vn",
+    "hhtip.hanoi.gov.vn", "laodongthudo.vn", "vneconomy.vn",
+}
+ROW_FIELDS = {
+    "rank", "name", "place", "high", "mean", "low", "source", "source_label", "industry",
+    "industry_reference", "history_key", "last_updated_at", "first_verified_at", "status", "prior",
+    "published_on",
+}
+REPORT_FIELDS = {
+    "checked_at", "rankings", "blocked", "new_sources", "directories_checked", "directory",
+    "directory_hub", "coverage_note",
+}
 
 OCCASION_LABELS = {
     "lunar": ("nguyen-dan", "Tết Nguyên đán"),
@@ -59,17 +74,110 @@ def last_update_cell(row):
 def read_published_state(url):
     if not url:
         return None
+    if url != PUBLISHED_URL:
+        raise ValueError("Unsupported published ranking URL")
     url = f"{url}?v={datetime.now(LOCAL_TIME).timestamp()}"
     try:
-        with urlopen(Request(url, headers={"Cache-Control": "no-cache"}), timeout=25) as response:
-            state = json.load(response)
+        state = json.loads(download_bytes(url, "ibrahimvu.github.io", {"Cache-Control": "no-cache"}))
     except HTTPError as exc:
         if exc.code == 404:
             return None
         raise
     if state.get("version") != 1:
         raise ValueError("Unsupported published ranking history")
-    return state
+    return {
+        "version": 1,
+        "report": public_report(state["report"]),
+        "history": public_history(state["history"]),
+    }
+
+
+def validate_number(value):
+    if value is not None and (type(value) not in (int, float) or not math.isfinite(value) or value < 0):
+        raise ValueError("Invalid public ranking number")
+
+
+def validate_timestamp(value):
+    if value is not None:
+        if not isinstance(value, str) or datetime.fromisoformat(value).utcoffset() is None:
+            raise ValueError("Ranking timestamp must include a timezone")
+
+
+def public_row(row):
+    result = {key: value for key, value in row.items() if key in ROW_FIELDS}
+    for field in ("high", "mean", "low", "rank"):
+        validate_number(result.get(field))
+    if result.get("rank") is not None and type(result["rank"]) is not int:
+        raise ValueError("Invalid public ranking position")
+    for field, value in result.items():
+        if isinstance(value, str) and len(value) > 8192:
+            raise ValueError("Public ranking text too long")
+        if field not in {"rank", "high", "mean", "low", "prior"} and value is not None and not isinstance(value, str):
+            raise ValueError("Invalid public ranking text")
+    if "prior" in result and type(result["prior"]) is not bool:
+        raise ValueError("Invalid public ranking flag")
+    for field in ("name", "place", "industry", "industry_reference"):
+        if result.get(field):
+            result[field] = (public_company_name(result[field]) if field == "name"
+                             else redact_contacts(result[field]))
+    if result.get("source"):
+        validate_https_url(result["source"], SOURCE_HOSTS)
+    for field in ("last_updated_at", "first_verified_at"):
+        validate_timestamp(result.get(field))
+    if result.get("history_key") and not re.fullmatch(r"[a-f0-9]{64}", result["history_key"]):
+        raise ValueError("Invalid public ranking identity")
+    return result
+
+
+def public_report(report):
+    result = {key: value for key, value in report.items() if key in REPORT_FIELDS}
+    validate_timestamp(result["checked_at"])
+    for field in ("new_sources", "directories_checked"):
+        if type(result[field]) is not int or result[field] < 0:
+            raise ValueError("Invalid report count")
+    if not isinstance(result["blocked"], list) or len(result["blocked"]) > 1000:
+        raise ValueError("Invalid unavailable sources")
+    for field in ("coverage_note", "directory", "directory_hub"):
+        if field in result and (not isinstance(result[field], str) or len(result[field]) > 8192):
+            raise ValueError("Invalid report metadata")
+    for place in result["blocked"]:
+        if not isinstance(place, str) or len(place) > 8192:
+            raise ValueError("Invalid unavailable source")
+    for field in ("directory", "directory_hub"):
+        if result.get(field):
+            validate_https_url(result[field], SOURCE_HOSTS)
+    for ranking in report["rankings"].values():
+        if (type(ranking["total"]) is not int or not 0 <= ranking["total"] <= 100_000
+                or not isinstance(ranking["rows"], list) or ranking["total"] != len(ranking["rows"])):
+            raise ValueError("Invalid public ranking count")
+    result["rankings"] = {
+        occasion: {"total": ranking["total"], "rows": [public_row(row) for row in ranking["rows"]]}
+        for occasion, ranking in report["rankings"].items() if occasion in OCCASION_LABELS
+    }
+    if set(result["rankings"]) != set(OCCASION_LABELS):
+        raise ValueError("Missing ranking occasion")
+    return result
+
+
+def public_history(history):
+    result = {}
+    for occasion in OCCASION_LABELS:
+        tracked = history.get(occasion, {})
+        if len(tracked) > 100_000:
+            raise ValueError("Ranking history too large")
+        result[occasion] = {}
+        for key, record in tracked.items():
+            if not re.fullmatch(r"[a-f0-9]{64}", key) or len(record["values"]) != 3:
+                raise ValueError("Invalid ranking history")
+            for value in record["values"]:
+                validate_number(value)
+            for field in ("updated_at", "first_verified_at"):
+                validate_timestamp(record.get(field))
+            result[occasion][key] = {
+                "values": record["values"], "updated_at": record.get("updated_at"),
+                "first_verified_at": record.get("first_verified_at"),
+            }
+    return result
 
 
 def apply_update_history(report, history, live):
@@ -98,15 +206,20 @@ def apply_update_history(report, history, live):
             row["first_verified_at"] = first_verified_at
 
 
+def redact_contacts(text):
+    text = re.sub(r"\bMST\s*:?\s*\d{10}(?:-\d{3})?\b", "", text, flags=re.IGNORECASE)
+    return re.sub(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|(?<!\w)(?:\+84|0)(?:[ .()-]?\d){9}(?!\d)", "", text).strip()
+
+
 def public_company_name(name):
-    name = re.sub(r"\bMST\s*:?\s*\d{10}(?:-\d{3})?\b", "", name, flags=re.IGNORECASE)
-    name = re.sub(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|\b0\d{9}\b", "", name)
+    name = redact_contacts(name)
     name = re.sub(r"\(\s*\)", "", name)
     return name.strip(" -–—") or "Doanh nghiệp"
 
 
 def source_link(url, label):
-    return f'<a href="{escape(url, quote=True)}">{escape(label)}</a>'
+    validate_https_url(url, SOURCE_HOSTS)
+    return f'<a href="{escape(url, quote=True)}" rel="noreferrer">{escape(label)}</a>'
 
 
 def detail_cell(name):
@@ -225,6 +338,7 @@ def render_table(ranking, anchor, title, year, summary):
 
 
 def render_site(report, output):
+    report = public_report(report)
     if any(not ranking["rows"] or ranking["total"] != len(ranking["rows"]) for ranking in report["rankings"].values()):
         raise RuntimeError("Missing ranking rows, publication stopped")
     timestamp = datetime.fromisoformat(report["checked_at"])
@@ -240,6 +354,10 @@ def render_site(report, output):
     if report["directories_checked"] == 0:
         scope.append("Danh mục liên kết báo cáo chưa phản hồi trong lần quét này.")
     archive = json.loads(ARCHIVE.read_text(encoding="utf-8"))
+    for data in archive.values():
+        for ranking in data["rankings"].values():
+            for field in ("rows", "references"):
+                ranking[field] = [public_row(row) for row in ranking.get(field, [])]
     years = {CURRENT_YEAR: report, **archive}
     sections = []
     for year, data in years.items():
@@ -289,6 +407,14 @@ def main():
     parser.add_argument("--prefer-published", action="store_true", help="Reuse the currently published data when rebuilding the site")
     parser.add_argument("--output", type=Path, default=ROOT / "_site")
     args = parser.parse_args()
+    # A reused build directory must never carry source files or secrets into Pages.
+    allowed = {"index.html", "style.css", "rankings.js", PUBLISHED_STATE,
+               "fonts/noto-sans-vietnamese.woff2", "fonts/noto-sans-latin.woff2", "fonts/OFL.txt"}
+    if args.output.is_symlink() or any(
+        path.is_symlink() or (path.is_file() and path.relative_to(args.output).as_posix() not in allowed)
+        for path in args.output.rglob("*")
+    ):
+        raise ValueError("Unexpected file in publication directory")
     published = read_published_state(os.environ.get("BXH_PREVIOUS_URL"))
     history = published["history"] if published else {}
     if args.prefer_published and published:
@@ -300,9 +426,10 @@ def main():
         tables, blocked, new_sources, directories_checked = crawl(config)
         checked_at = datetime.now(LOCAL_TIME).isoformat(timespec="seconds")
         report = site_rankings(config, tables, checked_at, blocked, new_sources, directories_checked)
+    report = public_report(report)
     apply_update_history(report, history, live=not (args.snapshot or args.prefer_published))
     render_site(report, args.output)
-    state = {"version": 1, "report": report, "history": history}
+    state = {"version": 1, "report": public_report(report), "history": public_history(history)}
     (args.output / PUBLISHED_STATE).write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
 
 

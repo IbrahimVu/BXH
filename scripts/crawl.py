@@ -1,7 +1,6 @@
 """Fetch the public report exports and verify their reviewed column layouts."""
 
 import hashlib
-import io
 import json
 import re
 import time
@@ -10,17 +9,13 @@ from html import unescape
 from html.parser import HTMLParser
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
-from urllib.request import Request, urlopen
 from zipfile import BadZipFile
 
-import openpyxl
-
 from rankings import normalized
+from security import GOOGLE_HOST, download_bytes, open_report_workbook
 
 SHEET_URL = re.compile(r"^/(spreadsheets|document)/(?:u/\d+/)?d/([A-Za-z0-9_-]+)(?:/|$)")
 DIRECTORY_HOSTS = {"thuvienphapluat.vn", "luatvietnam.vn"}
-GOOGLE_HOST = "docs.google.com"
-MAX_DOWNLOAD = 24 * 1024 * 1024
 HEADER_MARKERS = ("doanhnghiep", "donvi", "caonhat", "thapnhat", "binhquan", "luong", "thuong", "msthue", "masothue")
 
 
@@ -78,18 +73,7 @@ def download(url, expected_host):
         raise ValueError(f"unexpected host: {urlsplit(url).hostname}")
     for attempt in range(3):
         try:
-            request = Request(url, headers={"User-Agent": "HaNoiTet2027Pages/1.0"})
-            with urlopen(request, timeout=24) as response:
-                host = urlsplit(response.url).hostname or ""
-                downloads = expected_host == GOOGLE_HOST and host.endswith(".googleusercontent.com")
-                if expected_host == GOOGLE_HOST and host == "accounts.google.com":
-                    raise HTTPError(url, 403, "sign-in required", response.headers, None)
-                if host != expected_host and not downloads:
-                    raise ValueError(f"unexpected download host: {host}")
-                body = response.read(MAX_DOWNLOAD + 1)
-                if len(body) > MAX_DOWNLOAD:
-                    raise ValueError("download too large")
-                return body
+            return download_bytes(url, expected_host, headers={"User-Agent": "HaNoiTet2027Pages/1.0"})
         except HTTPError as exc:
             if exc.code not in (408, 429, 500, 502, 503, 504) or attempt == 2:
                 raise
@@ -156,7 +140,7 @@ def read_export(body, kind, layouts, industry_layouts=()):
         return {layouts[0]["tab"]: rows}
 
     try:
-        workbook = openpyxl.load_workbook(io.BytesIO(body), read_only=True, data_only=True)
+        workbook = open_report_workbook(body)
     except BadZipFile as exc:
         raise ValueError("Google Sheets export is not an XLSX workbook") from exc
     try:
@@ -220,7 +204,7 @@ def crawl(config):
         export = f"https://{GOOGLE_HOST}/spreadsheets/d/{identifier}/export?format=xlsx"
         try:
             body = download(export, GOOGLE_HOST)
-            workbook = openpyxl.load_workbook(io.BytesIO(body), read_only=True, data_only=True)
+            workbook = open_report_workbook(body)
             try:
                 print(f"Report available for review ({len(workbook.sheetnames)} tabs): {source['place']}")
             finally:

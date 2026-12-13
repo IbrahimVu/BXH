@@ -1,7 +1,6 @@
 """Refresh the reviewed historical bonus reports without changing the live crawl."""
 
 import argparse
-import gzip
 import json
 import re
 from html.parser import HTMLParser
@@ -9,6 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from crawl import download
+from security import decompress_article
 
 ARCHIVE = Path(__file__).resolve().parents[1] / "data" / "archive.json"
 REPORTS = {
@@ -80,9 +80,7 @@ class ArticleText(HTMLParser):
 
 
 def read_article(url):
-    body = download(url, urlsplit(url).hostname)
-    if body.startswith(b"\x1f\x8b"):
-        body = gzip.decompress(body)
+    body = decompress_article(download(url, urlsplit(url).hostname))
     article = ArticleText()
     article.feed(body.decode("utf-8-sig"))
     return article
