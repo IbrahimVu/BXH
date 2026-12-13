@@ -81,7 +81,10 @@ select pg_catalog.count(*) as total_buckets,
 from storage.buckets
 """,
     "cron": """
-select jobname, schedule, active from cron.job
+select jobname, schedule, active,
+       coalesce(pg_catalog.current_setting('cron.timezone', true)
+         in ('GMT', 'UTC', 'Etc/UTC', 'Etc/GMT'), false) as uses_utc
+from cron.job
 where jobname in ('bxh-github-pages-crawl', 'bxh-github-pages-crawl-noon')
 order by jobname
 """,
@@ -100,7 +103,7 @@ SCHEMAS = {
                   "without_fixed_search_path": int},
     "vault_access": {"api_role": ("anon", "authenticated"), "readable_vault_relations": int},
     "storage": {"total_buckets": int, "public_buckets": int},
-    "cron": {"jobname": JOB_NAMES, "schedule": "schedule", "active": bool},
+    "cron": {"jobname": JOB_NAMES, "schedule": "schedule", "active": bool, "uses_utc": bool},
 }
 
 
@@ -168,6 +171,9 @@ def audit(token):
             if section == "connection" and rows != [{"read_only_role": True}]:
                 raise AuditError("unexpected_database_role")
             report["sections"][section] = {"status": "ok", "rows": rows}
+            if section == "cron" and {row["jobname"] for row in rows} != set(JOB_NAMES):
+                report["sections"][section].update(
+                    status="unverified", error="expected_cron_jobs_not_visible")
         except AuditError as exc:
             report["sections"][section] = {"status": "unverified", "error": str(exc)}
             # No other query is allowed without verifying the server-side role.

@@ -97,6 +97,21 @@ class SupabaseAuditTests(unittest.TestCase):
         self.assertNotIn("fake-private-token", json.dumps(result))
         self.assertEqual(result["sections"]["storage"]["status"], "unverified")
 
+    def test_cron_reports_scheduler_timezone_without_raw_setting(self):
+        data = [{"jobname": audit.JOB_NAMES[0], "schedule": "59 16 * * *", "active": True,
+                 "uses_utc": True, "command": "private"}]
+        clean = audit.clean_rows("cron", data)
+        self.assertTrue(clean[0]["uses_utc"])
+        self.assertNotIn("command", clean[0])
+
+    def test_missing_cron_jobs_do_not_claim_complete_audit(self):
+        def query(token, section):
+            return [{"read_only_role": True}] if section == "connection" else []
+        with patch.object(audit, "query", side_effect=query):
+            result = audit.audit("fake-private-token")
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["sections"]["cron"]["error"], "expected_cron_jobs_not_visible")
+
 
 if __name__ == "__main__":
     unittest.main()
