@@ -16,6 +16,8 @@ Kiểm thử hồi quy trong `tests/test_security.py` bao gồm URL/chuyển hư
 
 Kết quả cục bộ: 16 kiểm thử đạt; cả 24 workbook nguồn lưu trong lượt rà soát 13/12 được bộ đọc mới chấp nhận; một lượt crawl thật dựng thành công 2.214 dòng Nguyên đán và 2.451 dòng Dương lịch. Dựng lại từ dữ liệu đang công bố cho kết quả JSON bằng toàn bộ bản đối chiếu trước sửa, gồm 4.665 dòng và 4.666 mục lịch sử. Chromium kiểm tra bộ lọc, đổi năm/dịp, phân trang và mở/đóng chi tiết trên điện thoại; không có lỗi JavaScript hoặc vi phạm CSP khi sử dụng bình thường, không tải tài nguyên ngoài site. Chèn thử script nội tuyến bị CSP chặn. Mã JavaScript và Python qua kiểm tra cú pháp; các tệp JSON được theo dõi trong repo không khớp mẫu email/số điện thoại thông dụng ngoài trường URL.
 
+Bản mã `2635fa3` đã được [build và triển khai thành công](https://github.com/IbrahimVu/BXH/actions/runs/49074819488) lúc **13:05:17 ngày 13/12/2026, giờ Việt Nam**. Kiểm tra lại website công khai xác nhận CSP và `no-referrer` đã có hiệu lực, đủ 4.665 dòng kể cả hàng trong template phân trang, toàn bộ dữ liệu và 4.666 mục lịch sử bằng bản trước sửa. Giao diện công khai qua Chromium mở/đóng chi tiết và đổi năm/dịp bình thường, không có lỗi JavaScript hoặc vi phạm CSP. Mốc dữ liệu vẫn là 12:00:19 ngày 13/12/2026; lần triển khai giao diện này giữ nguyên mốc dữ liệu.
+
 Kiểm tra mẫu khóa GitHub/Supabase/JWT/AWS và private key trong các Git object đọc được không phát hiện chuỗi khớp. Kiểm tra dữ liệu công khai tại thời điểm rà soát không phát hiện email/số điện thoại thông dụng trong tên, địa bàn và ngành. Kết quả dò mẫu không thay thế cơ chế quản lý/luân chuyển khóa. Tra cứu OSV không trả về advisory cho ba phiên bản Python đã ghim tại thời điểm kiểm tra.
 
 ## Phần chưa xác minh được
