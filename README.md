@@ -20,6 +20,8 @@ Supabase Cron là nơi duy nhất đặt lịch crawl. Hai job Supabase gọi wo
 2. Chạy [supabase/schedule.sql](supabase/schedule.sql) trong SQL Editor của dự án BXH. Tệp cập nhật job `bxh-github-pages-crawl` vào **23:59 giờ Hà Nội** (16:59 UTC) và tạo hoặc cập nhật job `bxh-github-pages-crawl-noon` vào **12:00 giờ Hà Nội** (05:00 UTC).
 3. Chạy thử job từ Supabase và kiểm tra phản hồi HTTP cùng lượt chạy mới trong GitHub Actions. Mã HTTP 2xx xác nhận GitHub đã nhận lệnh. Job **deploy** thành công xác nhận site đã cập nhật.
 
+Để agent kiểm tra Supabase mà không cần phiên đăng nhập trình duyệt, lưu PAT trong GitHub Actions Secret `SUPABASE_ACCESS_TOKEN` và dùng workflow **Kiểm tra Supabase chỉ đọc**. [Hướng dẫn cấu hình và phạm vi truy cập](supabase/README.md). GitHub không cho đọc ngược giá trị secret; agent chỉ đọc kết quả workflow đã lọc.
+
 ## Phạm vi
 
 - Chương trình kiểm tra danh mục Thư Viện Pháp Luật theo tỉnh, thành và các trang Hà Nội được liên kết. Chương trình đọc Google Sheets và Google Docs công khai theo các biểu mẫu đã đối chiếu trong `data/sources.json`. Nguồn mới được báo trong log để đối chiếu cấu trúc. Biểu mẫu Google Forms là nơi nộp báo cáo.
